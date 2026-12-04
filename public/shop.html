@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Webshop | Forge Gym</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="nav" data-nav></nav>
+
+  <main class="section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h1 class="page-title">Webshop</h1>
+          <p class="muted">Rendeld meg online, és vedd át a recepción a következő edzésed előtt.</p>
+        </div>
+        <input type="search" id="search" placeholder="Keresés..." style="max-width:260px; margin:0">
+      </div>
+      <div class="chips" id="cats" style="margin-bottom:24px"></div>
+      <div class="grid grid-4" id="products"></div>
+    </div>
+  </main>
+
+  <footer><div class="container"><span>© Forge Gym</span><span>Átvétel személyesen a recepción.</span></div></footer>
+
+  <script src="/js/app.js"></script>
+  <script>
+    // kategoria -> css osztaly a szines hatterhez
+    const catClass = (c) => ({ 'Táplálékkiegészítő': 'supp', Snack: 'snack', Ital: 'drink', Felszerelés: 'gear', Ruházat: 'wear' })[c] || 'other';
+    let category = '';
+    let products = [];
+    const el = document.getElementById('products');
+
+    async function load() {
+      const q = document.getElementById('search').value.trim();
+      const params = new URLSearchParams();
+      if (category) params.set('category', category);
+      if (q) params.set('q', q);
+      products = await App.api('/products?' + params);
+      el.innerHTML = products.length
+        ? products.map((p) => `
+          <article class="card product">
+            <div class="thumb cat-${catClass(p.category)}">${App.productIcon(p.category, 56)}</div>
+            <span class="cat">${App.esc(p.category)}</span>
+            <h3>${App.esc(p.name)}</h3>
+            <p>${App.esc(p.description || '')}</p>
+            <div class="foot">
+              <div><b>${App.ft(p.price)}</b><br>
+                <span class="stock ${p.stock <= 5 ? 'low' : ''}">${p.stock > 0 ? `Készleten: ${p.stock} db` : 'Elfogyott'}</span></div>
+              <button class="btn btn-sm" data-add="${p.id}" ${p.stock <= 0 ? 'disabled' : ''}>Kosárba</button>
+            </div>
+          </article>`).join('')
+        : '<p class="empty" style="grid-column:1/-1">Nincs találat.</p>';
+
+      el.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
+        const p = products.find((x) => x.id === Number(b.dataset.add));
+        const inCart = App.getCart().find((c) => c.type === 'product' && c.id === p.id)?.quantity || 0;
+        if (inCart >= p.stock) return App.toast('Nincs több készleten ebből a termékből.', 'err');
+        App.addToCart({ type: 'product', id: p.id, name: p.name, price: p.price, category: p.category });
+      }));
+    }
+
+    (async () => {
+      const cats = await App.api('/products/categories');
+      const catEl = document.getElementById('cats');
+      catEl.innerHTML = ['', ...cats].map((c) =>
+        `<button class="chip ${c === '' ? 'active' : ''}" data-cat="${App.esc(c)}">${App.esc(c || 'Mind')}</button>`).join('');
+      catEl.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-cat]');
+        if (!b) return;
+        category = b.dataset.cat;
+        catEl.querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c === b));
+        load();
+      });
+      let t;
+      document.getElementById('search').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 250); });
+      load();
+    })();
+  </script>
+</body>
+</html>

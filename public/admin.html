@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin | Forge Gym</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="nav" data-nav></nav>
+
+  <main class="section" style="padding-top:32px">
+    <div class="container">
+      <h1 class="page-title">Admin</h1>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="dashboard">Áttekintés</button>
+        <button class="tab" data-tab="checkin">Beléptetés</button>
+        <button class="tab" data-tab="classes">Órák</button>
+        <button class="tab" data-tab="users">Tagok</button>
+        <button class="tab" data-tab="orders">Rendelések</button>
+        <button class="tab" data-tab="passtypes">Bérlettípusok</button>
+        <button class="tab" data-tab="products">Termékek</button>
+      </div>
+
+      <section class="tab-panel" id="tab-dashboard">
+        <div class="grid" id="stats" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr))"></div>
+        <div class="grid two-col" style="margin-top:18px">
+          <div class="card"><h3>Bevétel, utolsó 14 nap</h3><div class="bars" id="revChart"></div></div>
+          <div class="card"><h3>Belépések, utolsó 14 nap</h3><div class="bars" id="chkChart"></div></div>
+        </div>
+        <div class="grid two-col" style="margin-top:18px">
+          <div class="card"><h3>Mai órák</h3><div id="todayClasses"></div></div>
+          <div class="card"><h3>Fogyóban (5 db vagy kevesebb)</h3><div id="lowStock"></div></div>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="tab-checkin" hidden>
+        <div class="grid two-col">
+          <div class="card">
+            <h3>Beléptetés</h3>
+            <p class="muted">Olvasd be a tag QR kódját, vagy írd be a tagkódot / e-mail címet.</p>
+            <form class="checkin-box" id="checkinForm">
+              <input name="code" placeholder="FG-..." autocomplete="off" required autofocus>
+              <button class="btn">Beléptet</button>
+            </form>
+            <button class="btn btn-ghost btn-sm" id="camBtn" type="button" style="margin-top:10px"></button>
+            <video id="camVideo" class="cam" playsinline muted hidden></video>
+            <div id="checkinResult"></div>
+          </div>
+          <div class="card">
+            <h3>Legutóbbi belépések</h3>
+            <div class="table-wrap" id="checkinList"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="tab-classes" hidden>
+        <div class="toolbar">
+          <button class="btn" id="newClass">+ Új óra</button>
+          <span class="muted small">A következő 14 nap órái</span>
+        </div>
+        <div class="card table-wrap" id="classList"></div>
+      </section>
+
+      <section class="tab-panel" id="tab-users" hidden>
+        <div class="toolbar"><input type="search" id="userSearch" placeholder="Név, e-mail vagy tagkód..."></div>
+        <div class="card table-wrap" id="userList"></div>
+      </section>
+
+      <section class="tab-panel" id="tab-orders" hidden>
+        <div class="toolbar">
+          <select id="orderFilter">
+            <option value="">Minden rendelés</option>
+            <option value="pending">Fizetésre vár</option>
+            <option value="paid">Fizetve</option>
+            <option value="ready">Átvehető</option>
+            <option value="completed">Teljesítve</option>
+            <option value="cancelled">Lemondva</option>
+          </select>
+        </div>
+        <div class="card table-wrap" id="orderList"></div>
+      </section>
+
+      <section class="tab-panel" id="tab-passtypes" hidden>
+        <div class="toolbar"><button class="btn" id="newPassType">+ Új bérlettípus</button></div>
+        <div class="card table-wrap" id="passTypeList"></div>
+      </section>
+
+      <section class="tab-panel" id="tab-products" hidden>
+        <div class="toolbar"><button class="btn" id="newProduct">+ Új termék</button></div>
+        <div class="card table-wrap" id="productList"></div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="passTypeDialog">
+    <form method="dialog" id="passTypeForm">
+      <h2 data-title>Bérlettípus</h2>
+      <label>Név <input name="name" required></label>
+      <label>Leírás <textarea name="description" rows="2"></textarea></label>
+      <div class="row">
+        <label>Típus
+          <select name="kind">
+            <option value="time">Korlátlan (napra szól)</option>
+            <option value="occasion">Alkalmas</option>
+          </select>
+        </label>
+        <label>Ár (Ft) <input type="number" name="price" min="0" required></label>
+      </div>
+      <div class="row">
+        <label>Érvényes (nap) <input type="number" name="duration_days" min="1" required></label>
+        <label>Alkalmak <input type="number" name="occasions" min="1"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="highlighted"> Kiemelt ("Legnépszerűbb" címke)</label>
+      <label class="check"><input type="checkbox" name="active" checked> Megvásárolható</label>
+      <p class="form-error" data-err></p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="cancel" formnovalidate>Mégse</button>
+        <button class="btn" value="save">Mentés</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="productDialog">
+    <form method="dialog" id="productForm">
+      <h2 data-title>Termék</h2>
+      <label>Név <input name="name" required></label>
+      <label>Leírás <textarea name="description" rows="2"></textarea></label>
+      <div class="row">
+        <label>Kategória <input name="category" list="catList" required></label>
+        <label>Ár (Ft) <input type="number" name="price" min="0" required></label>
+      </div>
+      <label>Készlet (db) <input type="number" name="stock" min="0" required></label>
+      <datalist id="catList"></datalist>
+      <label class="check"><input type="checkbox" name="active" checked> Látszik a webshopban</label>
+      <p class="form-error" data-err></p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="cancel" formnovalidate>Mégse</button>
+        <button class="btn" value="save">Mentés</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="classDialog">
+    <form method="dialog" id="classForm">
+      <h2 data-title>Óra</h2>
+      <div class="row">
+        <label>Óra neve <input name="title" required placeholder="pl. Spinning"></label>
+        <label>Edző <input name="trainer" required></label>
+      </div>
+      <div class="row">
+        <label>Nap <input type="date" name="date" required></label>
+        <label>Kezdés <input type="time" name="time" required></label>
+      </div>
+      <div class="row">
+        <label>Hossz (perc) <input type="number" name="duration_min" min="10" required></label>
+        <label>Max. létszám <input type="number" name="capacity" min="1" required></label>
+      </div>
+      <label>Terem <input name="room" placeholder="pl. Nagyterem"></label>
+      <label data-repeat>Ismétlés hetente még ennyiszer
+        <select name="repeatWeeks">
+          <option value="0">Nem ismétlődik</option>
+          <option value="3">+3 hét</option>
+          <option value="7">+7 hét</option>
+          <option value="11">+11 hét</option>
+        </select>
+      </label>
+      <label class="check" data-cancelled><input type="checkbox" name="cancelled"> Elmarad</label>
+      <p class="form-error" data-err></p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="cancel" formnovalidate>Mégse</button>
+        <button class="btn" value="save">Mentés</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="userDialog" class="wide">
+    <div id="userDetail"></div>
+    <div class="dialog-actions"><button class="btn btn-ghost" onclick="this.closest('dialog').close()">Bezárás</button></div>
+  </dialog>
+
+  <dialog id="peopleDialog">
+    <div id="peopleDetail"></div>
+    <div class="dialog-actions"><button class="btn btn-ghost" onclick="this.closest('dialog').close()">Bezárás</button></div>
+  </dialog>
+
+  <script src="/vendor/jsQR.js"></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/admin.js"></script>
+</body>
+</html>

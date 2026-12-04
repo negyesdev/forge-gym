@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Regisztráció | Forge Gym</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="nav" data-nav></nav>
+
+  <main class="auth-wrap">
+    <form class="card auth-card" id="form">
+      <h1>Regisztráció</h1>
+      <label>Teljes név <input name="name" required autocomplete="name"></label>
+      <label>E-mail cím <input type="email" name="email" required autocomplete="email"></label>
+      <label>Telefonszám (nem kötelező) <input name="phone" autocomplete="tel" placeholder="+36 30 123 4567"></label>
+      <label>Jelszó (min. 6 karakter) <input type="password" name="password" required minlength="6" autocomplete="new-password"></label>
+      <label>Jelszó újra <input type="password" name="password2" required autocomplete="new-password"></label>
+      <p class="form-error" id="err"></p>
+      <button class="btn btn-block">Fiók létrehozása</button>
+      <p class="muted" style="text-align:center; margin-bottom:0">Van már fiókod? <a href="/login">Belépés</a></p>
+    </form>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    const next = new URLSearchParams(location.search).get('next');
+    document.getElementById('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const err = document.getElementById('err');
+      if (f.password.value !== f.password2.value) return (err.textContent = 'A két jelszó nem egyezik.');
+      try {
+        const { token, user } = await App.api('/auth/register', {
+          method: 'POST',
+          body: { name: f.name.value, email: f.email.value, phone: f.phone.value, password: f.password.value },
+        });
+        App.setSession(token, user);
+        location.href = next && next.startsWith('/') && !next.startsWith('//') ? next : '/profile';
+      } catch (ex) {
+        err.textContent = ex.message;
+      }
+    });
+  </script>
+</body>
+</html>

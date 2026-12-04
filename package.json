@@ -1,0 +1,33 @@
+{
+  "name": "forge-gym",
+  "version": "1.0.0",
+  "description": "Edzőterem webalkalmazás: bérletek, csoportos órák, webshop, QR-es beléptetés (Node.js, Express, SQLite)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test tests/api.test.js",
+    "reset": "node scripts/reset-db.js",
+    "db:build": "node scripts/build-db.js"
+  },
+  "keywords": [
+    "edzőterem",
+    "gym",
+    "express",
+    "sqlite",
+    "vizsgaremek"
+  ],
+  "author": "Kovács Norbert",
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "jsqr": "^1.4.0",
+    "qrcode": "^1.5.4",
+    "sql.js": "^1.17.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

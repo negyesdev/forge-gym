@@ -1,0 +1,15 @@
+# Függőségek
+node_modules/
+
+# Helyi adatbázis (indításkor automatikusan létrejön)
+data/
+
+# Hordozható Node.js a pendrive-os futtatáshoz
+node/
+
+# Környezeti változók, naplók, rendszerfájlok
+.env
+*.log
+.DS_Store
+Thumbs.db
+.vscode/

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Órarend | Forge Gym</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="nav" data-nav></nav>
+
+  <main class="section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h1 class="page-title">Órarend</h1>
+          <p class="muted">Csoportos órára érvényes bérlettel tudsz helyet foglalni. Lemondani kezdés előtt 2 óráig lehet.</p>
+        </div>
+        <div class="week-nav">
+          <button class="btn btn-ghost btn-sm" id="prev">‹ Előző 7 nap</button>
+          <span id="range"></span>
+          <button class="btn btn-ghost btn-sm" id="next">Következő 7 nap ›</button>
+        </div>
+      </div>
+
+      <div class="chips" id="filters" style="margin-bottom:20px"></div>
+      <div id="days" class="days"></div>
+    </div>
+  </main>
+
+  <footer><div class="container"><span>© Forge Gym</span><span>Az órarend változhat, az elmaradó órákról itt szólunk.</span></div></footer>
+
+  <script src="/js/app.js"></script>
+  <script>
+    const { esc, icon, parseDate, dateStr, fdate, DAY_NAMES } = App;
+    // mindig a mai naptol mutatunk 7 napot
+    const startOfToday = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+    let weekStart = startOfToday();
+    let filter = '';
+    let classes = [];
+
+    function addDays(d, n) {
+      const x = new Date(d);
+      x.setDate(x.getDate() + n);
+      return x;
+    }
+
+    async function load() {
+      const from = dateStr(weekStart);
+      document.getElementById('range').textContent = `${fdate(from)} - ${fdate(dateStr(addDays(weekStart, 6)))}`;
+      document.getElementById('prev').disabled = weekStart <= startOfToday();
+      classes = await App.api(`/classes?from=${from}&days=7`);
+
+      const titles = [...new Set(classes.map((c) => c.title))].sort();
+      const f = document.getElementById('filters');
+      f.innerHTML = ['', ...titles]
+        .map((t) => `<button class="chip ${t === filter ? 'active' : ''}" data-t="${esc(t)}">${esc(t || 'Mind')}</button>`)
+        .join('');
+      render();
+    }
+
+    function classRow(c) {
+      const left = c.capacity - c.booked;
+      const pct = Math.round((c.booked / c.capacity) * 100);
+      let action;
+      if (c.cancelled) action = '<span class="badge badge-cancelled">Elmarad</span>';
+      else if (c.past) action = '<span class="muted small">Lezajlott</span>';
+      else if (c.mine) action = `<button class="btn btn-ghost btn-sm" data-cancel="${c.id}">Lemondom</button>`;
+      else if (left <= 0) action = '<span class="badge">Betelt</span>';
+      else action = `<button class="btn btn-sm" data-book="${c.id}">Foglalok</button>`;
+
+      return `
+        <div class="class-row ${c.mine ? 'mine' : ''} ${c.cancelled || c.past ? 'dim' : ''}">
+          <div class="class-time">${c.starts_at.slice(11, 16)}<small>${c.duration_min} perc</small></div>
+          <div class="class-info">
+            <b>${esc(c.title)}</b> ${c.mine ? '<span class="badge badge-active">Foglaltál</span>' : ''}
+            <small>${esc(c.trainer)}${c.room ? ' · ' + esc(c.room) : ''}</small>
+            <div class="spots"><i style="width:${pct}%"></i></div>
+            <small>${left > 0 ? `${left} szabad hely` : 'Nincs szabad hely'} (${c.booked}/${c.capacity})</small>
+          </div>
+          <div class="class-action">${action}</div>
+        </div>`;
+    }
+
+    function render() {
+      const el = document.getElementById('days');
+      const todayStr = dateStr(new Date());
+      let html = '';
+
+      for (let i = 0; i < 7; i++) {
+        const day = dateStr(addDays(weekStart, i));
+        const list = classes.filter((c) => c.starts_at.startsWith(day) && (!filter || c.title === filter));
+        html += `
+          <section class="card day ${day === todayStr ? 'today' : ''}">
+            <h3>${DAY_NAMES[parseDate(day).getDay()]} <span class="muted">${fdate(day)}</span>
+              ${day === todayStr ? '<span class="badge badge-ready">ma</span>' : ''}</h3>
+            ${list.length ? list.map(classRow).join('') : '<p class="muted small">Nincs óra.</p>'}
+          </section>`;
+      }
+      el.innerHTML = html;
+    }
+
+    document.getElementById('filters').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-t]');
+      if (!b) return;
+      filter = b.dataset.t;
+      document.querySelectorAll('#filters .chip').forEach((c) => c.classList.toggle('active', c === b));
+      render();
+    });
+
+    document.getElementById('days').addEventListener('click', async (e) => {
+      const book = e.target.closest('[data-book]');
+      const cancel = e.target.closest('[data-cancel]');
+      if (!book && !cancel) return;
+
+      if (!App.getUser()) {
+        location.href = '/login?next=/classes';
+        return;
+      }
+      try {
+        if (book) {
+          await App.api(`/classes/${book.dataset.book}/book`, { method: 'POST' });
+          App.toast('Helyet foglaltál, várunk!', 'ok');
+        } else {
+          if (!confirm('Biztosan lemondod?')) return;
+          await App.api(`/classes/${cancel.dataset.cancel}/book`, { method: 'DELETE' });
+          App.toast('Lemondtad az órát.', 'ok');
+        }
+        load();
+      } catch (err) {
+        if (err.status === 402) {
+          App.toast(err.message + ' Előbb vegyél bérletet.', 'err');
+        } else {
+          App.toast(err.message, 'err');
+        }
+      }
+    });
+
+    document.getElementById('prev').onclick = () => { weekStart = addDays(weekStart, -7); load(); };
+    document.getElementById('next').onclick = () => { weekStart = addDays(weekStart, 7); load(); };
+
+    load();
+  </script>
+</body>
+</html>

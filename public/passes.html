@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bérletek | Forge Gym</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="nav" data-nav></nav>
+
+  <main class="section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h1 class="page-title">Bérletek</h1>
+          <p class="muted">Időalapú bérletnél, ha még van érvényes bérleted, az új a régi lejárta utáni napon indul, így nem veszítesz napot.</p>
+        </div>
+      </div>
+
+      <h2 style="font-size:1.3rem">Korlátlan belépés</h2>
+      <div class="grid grid-3" id="time"></div>
+
+      <h2 style="font-size:1.3rem; margin-top:40px">Alkalmas jegyek</h2>
+      <div class="grid grid-3" id="occasion"></div>
+    </div>
+  </main>
+
+  <footer><div class="container"><span>© Forge Gym</span><span>Bérletet csak online kártyás fizetéssel vagy a recepción lehet vásárolni.</span></div></footer>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async () => {
+      const types = await App.api('/pass-types');
+      for (const kind of ['time', 'occasion']) {
+        const el = document.getElementById(kind);
+        const list = types.filter((t) => t.kind === kind);
+        el.innerHTML = list.length ? list.map(App.passTypeCard).join('') : '<p class="muted">Jelenleg nincs ilyen.</p>';
+        App.bindPassButtons(el, types);
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Forge Gym | Edzőterem</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="nav" data-nav></nav>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <h1>Gyere <em>edzeni.</em><br>A többit intézzük.</h1>
+        <p class="lead">Bérletet online veszel, órára itt foglalsz, a recepción csak felmutatod a QR kódod. Fehérjét meg shakert is rendelhetsz, edzés előtt átveszed.</p>
+        <div class="hero-actions">
+          <a href="/passes" class="btn">Bérletet veszek</a>
+          <a href="/classes" class="btn btn-ghost">Órarend</a>
+        </div>
+        <div class="hero-stats">
+          <div><b>6-22</b><span>Nyitva minden nap</span></div>
+          <div><b>1200 m²</b><span>Edzőterület</span></div>
+          <div><b>80+</b><span>Gép és állomás</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Bérletek és jegyek</h2>
+            <p class="muted">Fizetés után rögtön érvényes.</p>
+          </div>
+          <a href="/passes">Összes bérlet</a>
+        </div>
+        <div class="grid grid-3" id="passes"></div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top:0">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Következő órák</h2>
+            <p class="muted">Spinning, jóga, crossfit, pilates. Bérlettel ingyen jöhetsz.</p>
+          </div>
+          <a href="/classes">Teljes órarend</a>
+        </div>
+        <div class="grid grid-4" id="upcoming"></div>
+      </div>
+    </section>
+
+    <section class="section" style="background: var(--bg-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);">
+      <div class="container grid grid-3">
+        <div class="feature"><div class="ico" data-icon="dumbbell"></div><div><h3>Szabadsúlyos rész</h3><p>Négy guggolóállvány, emelőplatformok, kézisúlyzók 2-50 kg-ig.</p></div></div>
+        <div class="feature"><div class="ico" data-icon="bike"></div><div><h3>Kardió és spinning</h3><p>Futópadok, evezőgépek, airbike-ok, külön bicikliterem a spinning óráknak.</p></div></div>
+        <div class="feature"><div class="ico" data-icon="qr"></div><div><h3>Belépés QR kóddal</h3><p>A profilodban ott a tagkártyád, a recepción csak felmutatod a telefonod.</p></div></div>
+      </div>
+    </section>
+  </main>
+
+  <footer><div class="container"><span>© Forge Gym</span><span>1111 Budapest, Példa utca 12. · +36 1 234 5678</span></div></footer>
+
+  <script src="/js/app.js"></script>
+  <script>
+    document.querySelectorAll('[data-icon]').forEach((el) => (el.innerHTML = App.icon(el.dataset.icon, 26)));
+
+    (async () => {
+      const el = document.getElementById('passes');
+      try {
+        const types = await App.api('/pass-types');
+        const top = types.filter((t) => t.highlighted).concat(types.filter((t) => !t.highlighted)).slice(0, 3)
+          .sort((a, b) => a.price - b.price);
+        el.innerHTML = top.map(App.passTypeCard).join('');
+        App.bindPassButtons(el, types);
+      } catch (e) {
+        el.innerHTML = `<p class="empty">${App.esc(e.message)}</p>`;
+      }
+
+      const classes = (await App.api('/classes?days=7')).filter((c) => !c.past && !c.cancelled).slice(0, 4);
+      document.getElementById('upcoming').innerHTML = classes.map((c) => `
+        <a class="card class-card" href="/classes">
+          <span class="muted small">${App.DAY_NAMES[App.parseDate(c.starts_at).getDay()]} ${c.starts_at.slice(11, 16)}</span>
+          <h3>${App.esc(c.title)}</h3>
+          <span class="muted small">${App.esc(c.trainer)}, ${c.capacity - c.booked} szabad hely</span>
+        </a>`).join('') || '<p class="muted">A héten nincs több óra.</p>';
+    })();
+  </script>
+</body>
+</html>

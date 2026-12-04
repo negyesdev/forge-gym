@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profilom | Forge Gym</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="nav" data-nav></nav>
+
+  <main class="section">
+    <div class="container profile-grid">
+      <aside>
+        <div class="member-card">
+          <div class="mc-top">
+            <div class="mc-brand">FORGE GYM</div>
+            <div class="mc-qr" id="mcQr"></div>
+          </div>
+          <div>
+            <div class="mc-code" id="mcCode">FG-········</div>
+            <div class="mc-name" id="mcName"></div>
+          </div>
+        </div>
+        <p class="muted small" style="margin:10px 4px 0">A recepción mutasd fel a QR kódot, vagy mondd be a tagkódodat.</p>
+
+        <div class="card" style="margin-top:18px">
+          <h3>Ma bejöhetsz?</h3>
+          <div id="validNow" class="muted">Töltöm...</div>
+        </div>
+
+        <div class="card" style="margin-top:18px">
+          <h3>Következő óráid</h3>
+          <div id="nextClasses" class="muted">Töltöm...</div>
+        </div>
+      </aside>
+
+      <section>
+        <div class="tabs">
+          <button class="tab active" data-tab="passes">Bérleteim</button>
+          <button class="tab" data-tab="orders">Rendeléseim</button>
+          <button class="tab" data-tab="checkins">Belépések</button>
+          <button class="tab" data-tab="settings">Adataim</button>
+        </div>
+
+        <div class="tab-panel card" id="tab-passes"></div>
+        <div class="tab-panel card" id="tab-orders" hidden></div>
+        <div class="tab-panel card" id="tab-checkins" hidden></div>
+        <div class="tab-panel" id="tab-settings" hidden>
+          <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr))">
+            <form class="card" id="profileForm">
+              <h3>Adataim</h3>
+              <label>Név <input name="name" required></label>
+              <label>E-mail <input name="email" disabled></label>
+              <label>Telefon <input name="phone"></label>
+              <button class="btn">Mentés</button>
+            </form>
+            <form class="card" id="pwForm">
+              <h3>Jelszócsere</h3>
+              <label>Mostani jelszó <input type="password" name="currentPassword" required></label>
+              <label>Új jelszó <input type="password" name="newPassword" required minlength="6"></label>
+              <button class="btn">Jelszó módosítása</button>
+            </form>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer><div class="container"><span>© Forge Gym</span></div></footer>
+
+  <script src="/js/app.js"></script>
+  <script>
+    const user = App.requireLogin();
+    const { esc, ft, fdate, fdatetime, badge, parseDate, DAY_NAMES } = App;
+
+    document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === t));
+      document.querySelectorAll('.tab-panel').forEach((p) => (p.hidden = p.id !== 'tab-' + t.dataset.tab));
+    }));
+
+    const PAYMENT = { card: 'Kártya', onsite: 'Átvételkor', reception: 'Recepción' };
+
+    function passRow(p) {
+      const extra = p.kind === 'occasion' ? `még ${p.remaining} alkalom` : 'korlátlan';
+      return `
+        <div class="pass-row">
+          <div>
+            <b>${esc(p.name)}</b>
+            <small>${fdate(p.start_date)} - ${fdate(p.end_date)}, ${extra}</small>
+          </div>
+          ${badge(p.status)}
+        </div>`;
+    }
+
+    async function load() {
+      if (!user) return;
+      const [me, passes, orders, checkins, myClasses, qr] = await Promise.all([
+        App.api('/auth/me'),
+        App.api('/orders/my-passes'),
+        App.api('/orders/my'),
+        App.api('/orders/my-checkins'),
+        App.api('/classes/my'),
+        App.api('/auth/me/qr', { raw: true }),
+      ]);
+
+      document.getElementById('mcCode').textContent = me.member_code;
+      document.getElementById('mcName').textContent = me.name;
+      document.getElementById('mcQr').innerHTML = qr;
+
+      const pf = document.getElementById('profileForm');
+      pf.name.value = me.name;
+      pf.email.value = me.email;
+      pf.phone.value = me.phone || '';
+
+      const active = passes.filter((p) => p.status === 'active');
+      document.getElementById('validNow').innerHTML = active.length
+        ? `<span class="badge badge-active">Igen</span><p style="margin:10px 0 0">${active.map((p) => esc(p.name)).join(', ')}</p>`
+        : `<span class="badge badge-cancelled">Nincs érvényes bérleted</span>
+           <p style="margin:12px 0 0"><a href="/passes" class="btn btn-sm">Bérletet veszek</a></p>`;
+
+      document.getElementById('nextClasses').innerHTML = myClasses.length
+        ? myClasses.slice(0, 4).map((c) => `
+            <div class="mini-class">
+              <b>${esc(c.title)}</b>${c.cancelled ? ' <span class="badge badge-cancelled">elmarad</span>' : ''}<br>
+              <small>${DAY_NAMES[parseDate(c.starts_at).getDay()]} ${c.starts_at.slice(11, 16)}, ${esc(c.trainer)}</small>
+            </div>`).join('') + '<a href="/classes" class="small">Órarend</a>'
+        : 'Nincs foglalásod. <a href="/classes">Órarend</a>';
+
+      const order = { active: 0, upcoming: 1, used_up: 2, expired: 3, revoked: 4 };
+      passes.sort((a, b) => order[a.status] - order[b.status]);
+      document.getElementById('tab-passes').innerHTML = passes.length
+        ? passes.map(passRow).join('')
+        : '<p class="empty">Még nincs bérleted. <a href="/passes">Bérletek</a></p>';
+
+      document.getElementById('tab-orders').innerHTML = orders.length
+        ? `<div class="table-wrap"><table>
+            <tr><th>#</th><th>Dátum</th><th>Tételek</th><th>Fizetés</th><th>Állapot</th><th class="num">Összeg</th></tr>
+            ${orders.map((o) => `<tr>
+              <td>${o.id}</td>
+              <td>${fdatetime(o.created_at)}</td>
+              <td>${o.items.map((i) => `${i.quantity}× ${esc(i.name)}`).join('<br>')}</td>
+              <td>${PAYMENT[o.payment_method] || o.payment_method}${o.card_last4 ? ' ••' + esc(o.card_last4) : ''}</td>
+              <td>${badge(o.status)}</td>
+              <td class="num">${ft(o.total)}</td>
+            </tr>`).join('')}
+          </table></div>`
+        : '<p class="empty">Még nem rendeltél semmit.</p>';
+
+      document.getElementById('tab-checkins').innerHTML = checkins.length
+        ? `<table><tr><th>Mikor</th><th>Melyik bérlettel</th></tr>
+            ${checkins.map((c) => `<tr><td>${fdatetime(c.created_at)}</td><td>${esc(c.pass_name)}</td></tr>`).join('')}</table>`
+        : '<p class="empty">Még nem jártál nálunk.</p>';
+    }
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const u = await App.api('/auth/me', { method: 'PUT', body: { name: e.target.name.value, phone: e.target.phone.value } });
+        App.setSession(localStorage.getItem('fg_token'), { ...App.getUser(), name: u.name });
+        App.toast('Elmentve.', 'ok');
+        load();
+      } catch (err) {
+        App.toast(err.message, 'err');
+      }
+    });
+
+    document.getElementById('pwForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await App.api('/auth/password', {
+          method: 'PUT',
+          body: { currentPassword: e.target.currentPassword.value, newPassword: e.target.newPassword.value },
+        });
+        e.target.reset();
+        App.toast('Jelszó megváltoztatva.', 'ok');
+      } catch (err) {
+        App.toast(err.message, 'err');
+      }
+    });
+
+    const newOrder = new URLSearchParams(location.search).get('order');
+    if (newOrder) {
+      App.toast(`Köszi a rendelést! (#${newOrder})`, 'ok');
+      history.replaceState(null, '', '/profile');
+    }
+    load();
+  </script>
+</body>
+</html>

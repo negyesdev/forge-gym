@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kosár | Forge Gym</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="nav" data-nav></nav>
+
+  <main class="section">
+    <div class="container">
+      <h1 class="page-title">Kosár</h1>
+      <div class="cart-layout" id="layout">
+        <div class="card" id="items"></div>
+
+        <form class="card" id="checkout">
+          <h3>Fizetés</h3>
+          <div class="summary-line"><span class="muted">Tételek</span><span id="count">0</span></div>
+          <div class="summary-line summary-total"><span>Összesen</span><span id="total">0 Ft</span></div>
+
+          <div style="margin-top:20px">
+            <div class="pay-options">
+              <label class="pay-option"><input type="radio" name="method" value="card" checked> Bankkártya</label>
+              <label class="pay-option" id="onsiteOpt"><input type="radio" name="method" value="onsite"> Fizetés átvételkor, a recepción</label>
+            </div>
+
+            <div id="cardFields">
+              <label>Kártyaszám <input name="cardNumber" inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242"></label>
+              <div class="row">
+                <label>Lejárat <input name="expiry" placeholder="HH/ÉÉ" autocomplete="cc-exp"></label>
+                <label>CVC <input name="cvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123"></label>
+              </div>
+              <p class="notice">Teszt fizetés, a kártyát nem terheljük és nem mentjük el. Kipróbáláshoz: 4242 4242 4242 4242</p>
+            </div>
+            <p class="notice" id="passNotice" hidden>A kosárban bérlet is van, ezért csak online kártyás fizetés választható.</p>
+            <p class="form-error" id="err"></p>
+            <button class="btn btn-block" id="payBtn">Megrendelés</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <footer><div class="container"><span>© Forge Gym</span></div></footer>
+
+  <script src="/js/app.js"></script>
+  <script>
+    const itemsEl = document.getElementById('items');
+    const form = document.getElementById('checkout');
+
+    function render() {
+      const cart = App.getCart();
+      if (!cart.length) {
+        document.getElementById('layout').innerHTML =
+          '<div class="card empty" style="grid-column:1/-1">A kosarad üres.<br><br><a href="/shop" class="btn">Irány a webshop</a> <a href="/passes" class="btn btn-ghost">Bérletek</a></div>';
+        return;
+      }
+      itemsEl.innerHTML = cart.map((i, idx) => `
+        <div class="cart-item">
+          <span class="ico">${i.type === 'pass' ? App.icon('ticket', 28) : App.productIcon(i.category, 28)}</span>
+          <div><b>${App.esc(i.name)}</b><br><small class="muted">${i.type === 'pass' ? 'Bérlet' : 'Termék'} · ${App.ft(i.price)}</small></div>
+          <div class="qty">
+            <button type="button" data-dec="${idx}">−</button><span>${i.quantity}</span><button type="button" data-inc="${idx}">+</button>
+          </div>
+          <b>${App.ft(i.price * i.quantity)}</b>
+        </div>`).join('');
+
+      document.getElementById('count').textContent = cart.reduce((s, i) => s + i.quantity, 0) + ' db';
+      document.getElementById('total').textContent = App.ft(cart.reduce((s, i) => s + i.price * i.quantity, 0));
+
+      // berletet csak kartyaval
+      const hasPass = cart.some((i) => i.type === 'pass');
+      const onsite = form.querySelector('input[value=onsite]');
+      onsite.disabled = hasPass;
+      document.getElementById('onsiteOpt').style.opacity = hasPass ? .45 : 1;
+      document.getElementById('passNotice').hidden = !hasPass;
+      if (hasPass) form.querySelector('input[value=card]').checked = true;
+      toggleCard();
+    }
+
+    function toggleCard() {
+      document.getElementById('cardFields').hidden = form.method.value !== 'card';
+    }
+
+    itemsEl.addEventListener('click', (e) => {
+      const cart = App.getCart();
+      const inc = e.target.dataset.inc, dec = e.target.dataset.dec;
+      if (inc !== undefined) cart[inc].quantity++;
+      else if (dec !== undefined) { cart[dec].quantity--; if (cart[dec].quantity <= 0) cart.splice(dec, 1); }
+      else return;
+      App.saveCart(cart);
+      render();
+    });
+
+    form.addEventListener('change', toggleCard);
+
+    // 4-es csoportok a kartyaszamban
+    form.cardNumber.addEventListener('input', (e) => {
+      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 19).replace(/(.{4})/g, '$1 ').trim();
+    });
+    form.expiry.addEventListener('input', (e) => {
+      const v = e.target.value.replace(/\D/g, '').slice(0, 4);
+      e.target.value = v.length > 2 ? v.slice(0, 2) + '/' + v.slice(2) : v;
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('err');
+      err.textContent = '';
+      if (!App.getUser()) {
+        location.href = '/login?next=/cart';
+        return;
+      }
+      const btn = document.getElementById('payBtn');
+      btn.disabled = true;
+      btn.textContent = 'Fizetés...';
+      try {
+        const payment = { method: form.method.value };
+        if (payment.method === 'card') {
+          payment.cardNumber = form.cardNumber.value;
+          payment.expiry = form.expiry.value;
+          payment.cvc = form.cvc.value;
+        }
+        const items = App.getCart().map((i) => ({ type: i.type, id: i.id, quantity: i.quantity }));
+        const res = await App.api('/orders', { method: 'POST', body: { items, payment } });
+        App.saveCart([]);
+        location.href = '/profile?order=' + res.orderId;
+      } catch (ex) {
+        err.textContent = ex.message;
+        btn.disabled = false;
+        btn.textContent = 'Megrendelés';
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
